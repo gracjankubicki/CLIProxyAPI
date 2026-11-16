@@ -1379,6 +1379,7 @@ type SessionAffinitySelector struct {
 	rebindOnQuotaOnly   bool
 	rebindOnNever       bool
 	rebindOnNeverModels atomic.Pointer[SessionRebindModels]
+	sharedCache         bool
 }
 
 const (
@@ -1800,6 +1801,9 @@ type SessionAffinityConfig struct {
 	SubagentAffinity *bool
 	RebindOn         string
 	RebindOnModels   []string
+	// Cache, when set, is an externally owned session cache shared across
+	// selector rebuilds. The selector applies TTL to it but never stops it.
+	Cache *SessionCache
 }
 
 // NewSessionAffinitySelector creates a new session-aware selector.
@@ -1823,16 +1827,26 @@ func NewSessionAffinitySelectorWithConfig(cfg SessionAffinityConfig) *SessionAff
 		subagentAffinity = *cfg.SubagentAffinity
 	}
 	rebindMode := normalizeSessionAffinityRebindOn(cfg.RebindOn)
-	cache := NewSessionCache(cfg.TTL)
+	cache := cfg.Cache
+	sharedCache := cache != nil
+	if sharedCache {
+		cache.SetTTL(cfg.TTL)
+	} else {
+		cache = NewSessionCache(cfg.TTL)
+	}
 	selector := &SessionAffinitySelector{
 		fallback:          cfg.Fallback,
 		cache:             cache,
+		sharedCache:       sharedCache,
 		matcher:           cliproxysession.NewMerklePrefixMatcher(cfg.TTL),
 		subagentAffinity:  subagentAffinity,
 		rebindOnQuotaOnly: rebindMode == SessionAffinityRebindOnQuota,
 		rebindOnNever:     rebindMode == SessionAffinityRebindOnNever,
 	}
+	// A shared cache outlives selector rebuilds; rebind its model guard under lock.
+	cache.mu.Lock()
 	cache.protectModel = selector.isPerModelRebindNever
+	cache.mu.Unlock()
 	selector.SetRebindOnModels(cfg.RebindOnModels)
 	return selector
 }
@@ -3222,7 +3236,7 @@ func (s *SessionAffinitySelector) Stop() {
 	if s == nil {
 		return
 	}
-	if s.cache != nil {
+	if s.cache != nil && !s.sharedCache {
 		s.cache.Stop()
 	}
 	if s.matcher != nil {

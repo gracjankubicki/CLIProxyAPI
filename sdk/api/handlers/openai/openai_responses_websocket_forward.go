@@ -132,6 +132,10 @@ func (h *OpenAIResponsesAPIHandler) forwardResponsesWebsocket(
 		cancel(errMsg.Error)
 		return completedOutput, completedResponseID, sortedStringSet(pendingToolCallIDs), errMsg, errTerminate
 	}
+	// failedTerminal marks that the current turn ended on a response.failed
+	// event. Once completed is set, the generic drain below is skipped, so a
+	// stream error buffered after response.failed must be recovered explicitly.
+	failedTerminal := false
 
 	handleContextDone := func() ([]byte, string, []string, *interfaces.ErrorMessage, error) {
 		cause := context.Cause(c.Request.Context())
@@ -199,6 +203,14 @@ func (h *OpenAIResponsesAPIHandler) forwardResponsesWebsocket(
 					}
 					return completedOutput, completedResponseID, sortedStringSet(pendingToolCallIDs), nil, websocket.ErrCloseSent
 				}
+				// A producer closes errs before data, so a stream error that
+				// followed a response.failed terminal is already buffered here;
+				// completed is true, so the generic drain above skipped it.
+				if failedTerminal {
+					if pendingErrMsg, hasPending := handlers.PendingStreamError(errs); hasPending {
+						return handleErr(pendingErrMsg)
+					}
+				}
 				if !completed {
 					if c != nil && c.Request != nil && c.Request.Context().Err() != nil {
 						return handleContextDone()
@@ -258,6 +270,7 @@ func (h *OpenAIResponsesAPIHandler) forwardResponsesWebsocket(
 					if opts.localInterrupt != nil {
 						opts.localInterrupt.reactivate()
 					}
+					failedTerminal = false
 					outputItemsByIndex = make(map[int64][]byte)
 					outputItemsFallback = nil
 					pendingToolCallIDs = make(map[string]struct{})
@@ -309,8 +322,6 @@ func (h *OpenAIResponsesAPIHandler) forwardResponsesWebsocket(
 					completedOutput = responseCompletedOutputFromPayload(payloads[i], outputItemsByIndex, outputItemsFallback)
 					completedResponseID = responseCompletedIDFromPayload(payloads[i])
 				} else if eventType == "response.failed" {
-					// A failed response ends the turn without a completion
-					// identity; only its local-interrupt window closes.
 					// Known credential quota/cooldown errors are not recoverable on
 					// the same socket and must still consult the replay guard and
 					// route through terminal error normalization.
@@ -325,7 +336,13 @@ func (h *OpenAIResponsesAPIHandler) forwardResponsesWebsocket(
 							return completedOutput, completedResponseID, sortedStringSet(pendingToolCallIDs), payloadErrMsg, nil
 						}
 					} else {
+						// Any other failure (for example Claude's context_length_exceeded)
+						// ends the turn but keeps the client socket open for the
+						// follow-up request. It has no completion identity, so it must
+						// not become a previous_response_id.
+						completed = true
 						turnEnded = true
+						failedTerminal = true
 					}
 				}
 				markAPIResponseTimestamp(c)

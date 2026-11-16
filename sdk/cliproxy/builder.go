@@ -302,6 +302,7 @@ func (b *Builder) Build() (*Service, error) {
 	coreManager := b.coreManager
 	cooldownStateStore := b.cooldownStateStore
 	var appliedRoutingState *routingRuntimeState
+	var sessionCache *coreauth.SessionCache
 	if coreManager == nil {
 		tokenStore := sdkAuth.GetTokenStore()
 		if dirSetter, ok := tokenStore.(interface{ SetBaseDir(string) }); ok && b.cfg != nil {
@@ -314,9 +315,11 @@ func (b *Builder) Build() (*Service, error) {
 		}
 
 		routingState := normalizedRoutingRuntimeState(b.cfg)
-		coreManager = coreauth.NewManager(tokenStore, newRoutingSelector(routingState), nil)
+		sessionCache = coreauth.NewSessionCache(routingState.sessionAffinityTTL)
+		coreManager = coreauth.NewManager(tokenStore, newRoutingSelectorWithCache(routingState, sessionCache), nil)
 		appliedRoutingState = &routingState
 	}
+	statePersistence := enableLocalStatePersistence(b.cfg, sessionCache)
 	// Attach a default RoundTripper provider so providers can opt-in per-auth transports.
 	coreManager.SetRoundTripperProvider(newDefaultRoundTripperProvider())
 	coreManager.SetConfig(b.cfg)
@@ -346,6 +349,8 @@ func (b *Builder) Build() (*Service, error) {
 		discoveryManager:      newDiscoveryAdvertiserManager(),
 		appliedRoutingState:   appliedRoutingState,
 		serverOptions:         append([]api.ServerOption(nil), b.serverOptions...),
+		sessionCache:          sessionCache,
+		statePersistence:      statePersistence,
 	}
 	coreManager.SetLazyAntigravityCatalogResolver(service.ensureLazyAntigravityCatalog)
 	service.proxyPoolPublisher = helps.RegisterProxyPoolPublisher()

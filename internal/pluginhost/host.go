@@ -111,6 +111,8 @@ type Host struct {
 	schedulerReloads           map[string]*schedulerReloadState
 	schedulerReloadWaitTimeout time.Duration
 	maxPendingUsageRecords     int
+	reasoningReplayMu          sync.Mutex
+	reasoningReplayOwners      map[string]capabilityRecord
 	snapshot                   atomic.Value
 	// loadCleanupDoneHook, set by tests, runs after a late load cleanup dropped its load token.
 	loadCleanupDoneHook func()
@@ -157,6 +159,7 @@ func New() *Host {
 		usageStates:                make(map[string]*pluginUsageState),
 		schedulerReloads:           make(map[string]*schedulerReloadState),
 		schedulerReloadWaitTimeout: defaultSchedulerReloadWaitTimeout,
+		reasoningReplayOwners:      make(map[string]capabilityRecord),
 	}
 	h.snapshot.Store(emptySnapshot())
 	return h
@@ -1672,6 +1675,7 @@ func validPlugin(plugin pluginapi.Plugin) bool {
 		caps.ResponseAfterTranslator != nil ||
 		caps.ResponseInterceptor != nil ||
 		caps.StreamChunkInterceptor != nil ||
+		caps.ReasoningReplayPlugin != nil ||
 		caps.WebSocketResponseObserver != nil ||
 		caps.CompactionProvider != nil ||
 		caps.ThinkingApplier != nil ||
