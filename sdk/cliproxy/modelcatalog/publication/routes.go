@@ -49,8 +49,18 @@ func ApplyExcludedModels(models []*ModelInfo, excluded []string) []*ModelInfo {
 // ApplyModelPrefixes publishes credential-prefixed copies without shadowing explicit routes.
 func ApplyModelPrefixes(models []*ModelInfo, prefix string, forceModelPrefix bool) []*ModelInfo {
 	trimmedPrefix := strings.TrimSpace(prefix)
-	if trimmedPrefix == "" || len(models) == 0 {
+	if len(models) == 0 {
 		return models
+	}
+	if trimmedPrefix == "" {
+		// Account-specific routes need a credential prefix to be published.
+		filtered := make([]*ModelInfo, 0, len(models))
+		for _, model := range models {
+			if model != nil && !model.RequireModelPrefix {
+				filtered = append(filtered, model)
+			}
+		}
+		return filtered
 	}
 
 	// A published name can already contain the credential prefix. Preserve
@@ -90,7 +100,7 @@ func ApplyModelPrefixes(models []*ModelInfo, prefix string, forceModelPrefix boo
 		if baseID == "" {
 			continue
 		}
-		if !forceModelPrefix || trimmedPrefix == baseID {
+		if (!forceModelPrefix && !model.RequireModelPrefix) || trimmedPrefix == baseID {
 			addModel(model)
 		}
 		prefixedID := trimmedPrefix + "/" + baseID

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	cliproxysession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/statefile"
 )
 
 const (
@@ -57,6 +58,8 @@ type SessionCache struct {
 	releasedUnprotectedAuths *authModelReleaseTracker
 	releasedHistory          *sessionHistoryTracker
 	protectModel             func(string) bool
+	// writer persists bindings to a local state file when set at startup.
+	writer *statefile.Writer
 }
 
 type sessionReleaseEntry struct {
@@ -1892,6 +1895,7 @@ func (c *SessionCache) replaceAliasGroupsLocked(authID string, expiresAt time.Ti
 		c.entries[alias] = entry
 	}
 	c.evictionElements[primaryKey] = c.evictionOrder.PushBack(primaryKey)
+	c.markDirtyLocked()
 	if c.maxEntries > 0 && len(c.entries) > c.maxEntries {
 		c.evictExcessLocked()
 	}
@@ -1920,6 +1924,7 @@ func (c *SessionCache) removeAliasGroupLocked(entry sessionEntry) {
 	}
 	primaryKey := entry.aliases[0]
 	if currentGroup, ok := c.groups[primaryKey]; ok && sameSessionEntryGroup(currentGroup, entry) {
+		c.markDirtyLocked()
 		delete(c.groups, primaryKey)
 		for _, sid := range bindingIdentitySessionIDs(currentGroup.binding) {
 			if groups := c.sessionGroups[sid]; groups != nil {
@@ -2638,7 +2643,9 @@ func (c *SessionCache) Stop() {
 }
 
 func (c *SessionCache) cleanupLoop() {
+	c.mu.RLock()
 	interval := c.ttl / 2
+	c.mu.RUnlock()
 	if interval < time.Millisecond {
 		interval = time.Millisecond
 	}

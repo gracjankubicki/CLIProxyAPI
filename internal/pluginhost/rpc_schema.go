@@ -57,6 +57,7 @@ type rpcCapabilities struct {
 	ResponseInterceptorOmitRequestBodies     bool                         `json:"response_interceptor_omit_request_bodies,omitempty"`
 	StreamChunkInterceptor                   bool                         `json:"response_stream_interceptor"`
 	StreamChunkOmitRequestBodiesOnHeaderInit bool                         `json:"stream_chunk_omit_request_bodies_on_header_init,omitempty"`
+	ReasoningReplayPlugin                    bool                         `json:"reasoning_replay_plugin"`
 	WebSocketResponseObserver                bool                         `json:"websocket_response_observer"`
 	CompactionProvider                       bool                         `json:"compaction_provider,omitempty"`
 	ThinkingApplier                          bool                         `json:"thinking_applier"`
@@ -170,6 +171,21 @@ type rpcCompactionExpandRequest struct {
 
 type rpcThinkingApplyRequest struct {
 	pluginapi.ThinkingApplyRequest
+	HostCallbackID string `json:"host_callback_id,omitempty"`
+}
+
+type rpcReasoningReplayPrepareRequest struct {
+	pluginapi.ReasoningReplayPrepareRequest
+	HostCallbackID string `json:"host_callback_id,omitempty"`
+}
+
+type rpcReasoningReplayObservation struct {
+	pluginapi.ReasoningReplayObservation
+	HostCallbackID string `json:"host_callback_id,omitempty"`
+}
+
+type rpcReasoningReplayCompletion struct {
+	pluginapi.ReasoningReplayCompletion
 	HostCallbackID string `json:"host_callback_id,omitempty"`
 }
 
@@ -342,6 +358,7 @@ func rpcCapabilitiesFromPlugin(plugin pluginapi.Plugin) rpcCapabilities {
 		ResponseInterceptorOmitRequestBodies:     responseInterceptorWantsOmitRequestBodies(caps),
 		StreamChunkInterceptor:                   caps.StreamChunkInterceptor != nil,
 		StreamChunkOmitRequestBodiesOnHeaderInit: streamChunkInterceptorWantsOmitRequestBodiesOnHeaderInit(caps),
+		ReasoningReplayPlugin:                    caps.ReasoningReplayPlugin != nil,
 		WebSocketResponseObserver:                caps.WebSocketResponseObserver != nil,
 		CompactionProvider:                       caps.CompactionProvider != nil,
 		ThinkingApplier:                          caps.ThinkingApplier != nil,
