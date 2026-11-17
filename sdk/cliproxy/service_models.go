@@ -146,6 +146,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 		}
 	case "claude":
 		models = registry.GetClaudeModels()
+		if discovered, ok := s.discoveredAccountModels(a); ok {
+			return s.publishAccountModels(a, discovered)
+		}
 		if entry := resolveConfigClaudeKeyForConfig(cfg, a); entry != nil {
 			if len(entry.Models) > 0 {
 				models = buildClaudeConfigModels(entry)
@@ -178,6 +181,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 			models = registry.GetCodexFreeModels()
 		default:
 			models = registry.GetCodexProModels()
+		}
+		if discovered, ok := s.discoveredAccountModels(a); ok {
+			return s.publishAccountModels(a, discovered)
 		}
 	case "kimi", "kimi-ai", "kimi.ai", "kimi.com":
 		models = registry.GetKimiModels()
