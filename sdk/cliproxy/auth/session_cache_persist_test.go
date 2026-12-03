@@ -277,3 +277,49 @@ func TestSessionCachePersistenceLoadsFileWithoutBinding(t *testing.T) {
 		t.Fatalf("latestSessionAuth = %q, want empty for a record without binding", got)
 	}
 }
+
+// v8.1 bindings carry caller scope, alias ownership and cross-account state;
+// all of it must survive a restart so ownership checks behave identically.
+func TestSessionCachePersistenceRoundTripKeepsV81BindingOwnership(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.state")
+	cache := NewSessionCache(time.Hour)
+	if cache.EnablePersistence(path) == nil {
+		t.Fatal("persistence not enabled")
+	}
+	binding := sessionBinding{
+		callerScope:          "scope-1",
+		sessionID:            "s1",
+		aliasSessionIDs:      []string{"s1-alias"},
+		affinityOnlyAliases:  map[string]struct{}{"s1-alias": {}},
+		aliasKeySessionIDs:   map[string]string{"k-alias": "s1-alias"},
+		primaryKeySessionIDs: map[string]string{"k-primary": "s1"},
+		provider:             "codex",
+		sequence:             7,
+	}
+	cache.mu.Lock()
+	cache.replaceAliasGroupsLocked("auth-a.json", time.Now().Add(time.Hour), []string{"k-primary", "k-alias"}, binding, true)
+	want := cache.groups["k-primary"]
+	cache.mu.Unlock()
+
+	next := reopenSessionCache(t, cache, path, time.Hour)
+	next.mu.RLock()
+	got, ok := next.groups["k-primary"]
+	sequence := next.bindingSequence
+	next.mu.RUnlock()
+	if !ok {
+		t.Fatal("group missing after restart")
+	}
+	if got.authID != want.authID || got.crossAccount != true || got.binding.callerScope != "scope-1" ||
+		got.binding.sessionID != "s1" || got.binding.provider != "codex" || got.binding.sequence != 7 {
+		t.Fatalf("restored entry = %+v, want %+v", got, want)
+	}
+	if len(got.binding.aliasSessionIDs) != len(want.binding.aliasSessionIDs) ||
+		len(got.binding.affinityOnlyAliases) != len(want.binding.affinityOnlyAliases) ||
+		len(got.binding.aliasKeySessionIDs) != len(want.binding.aliasKeySessionIDs) ||
+		len(got.binding.primaryKeySessionIDs) != len(want.binding.primaryKeySessionIDs) {
+		t.Fatalf("restored binding = %+v, want %+v", got.binding, want.binding)
+	}
+	if sequence < 7 {
+		t.Fatalf("bindingSequence = %d, want >= 7", sequence)
+	}
+}
