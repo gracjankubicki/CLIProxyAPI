@@ -152,7 +152,7 @@ func registerRPCPluginWithOutcome(ctx context.Context, host *Host, id string, cl
 		schemaVersion = 1
 	}
 	if resp.Capabilities.ReasoningReplayPlugin && schemaVersion < pluginabi.SchemaVersionReasoningReplay {
-		return pluginapi.Plugin{}, fmt.Errorf("plugin reasoning replay requires schema version %d or newer, got %d", pluginabi.SchemaVersionReasoningReplay, schemaVersion)
+		return pluginapi.Plugin{}, true, fmt.Errorf("plugin reasoning replay requires schema version %d or newer, got %d", pluginabi.SchemaVersionReasoningReplay, schemaVersion)
 	}
 	plugin := pluginapi.Plugin{
 		Metadata:      resp.Metadata,

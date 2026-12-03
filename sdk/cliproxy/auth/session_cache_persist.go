@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"sort"
 	"time"
 
 	"github.com/MoeForge/moego/json"
@@ -21,6 +22,14 @@ type sessionAffinityRecord struct {
 	// BindingSequence is the selection order. It is independent of the record
 	// order, which follows eviction and changes on TTL refreshes.
 	BindingSequence uint64 `json:"binding_sequence,omitempty"`
+	// Fields added with v8.1 session ownership. Older files omit them and load
+	// as a plain single-session binding.
+	BindingCallerScope          string            `json:"binding_caller_scope,omitempty"`
+	BindingAliasSessionIDs      []string          `json:"binding_alias_session_ids,omitempty"`
+	BindingAffinityOnlyAliases  []string          `json:"binding_affinity_only_aliases,omitempty"`
+	BindingAliasKeySessionIDs   map[string]string `json:"binding_alias_key_session_ids,omitempty"`
+	BindingPrimaryKeySessionIDs map[string]string `json:"binding_primary_key_session_ids,omitempty"`
+	CrossAccount                bool              `json:"cross_account,omitempty"`
 }
 
 func (c *SessionCache) markDirtyLocked() {
@@ -81,13 +90,27 @@ func (c *SessionCache) EnablePersistence(path string) *statefile.Writer {
 			skipped++
 			continue
 		}
-		binding := sessionBinding{sessionID: record.BindingSession, provider: record.BindingProvider, sequence: record.BindingSequence}
+		binding := sessionBinding{
+			callerScope:          record.BindingCallerScope,
+			sessionID:            record.BindingSession,
+			aliasSessionIDs:      append([]string(nil), record.BindingAliasSessionIDs...),
+			aliasKeySessionIDs:   cloneStringMap(record.BindingAliasKeySessionIDs),
+			primaryKeySessionIDs: cloneStringMap(record.BindingPrimaryKeySessionIDs),
+			provider:             record.BindingProvider,
+			sequence:             record.BindingSequence,
+		}
+		if len(record.BindingAffinityOnlyAliases) > 0 {
+			binding.affinityOnlyAliases = make(map[string]struct{}, len(record.BindingAffinityOnlyAliases))
+			for _, alias := range record.BindingAffinityOnlyAliases {
+				binding.affinityOnlyAliases[alias] = struct{}{}
+			}
+		}
 		if binding.sessionID == "" || binding.provider == "" || binding.sequence == 0 {
 			binding = sessionBinding{}
 		} else if binding.sequence > c.bindingSequence {
 			c.bindingSequence = binding.sequence
 		}
-		c.replaceAliasGroupsLocked(record.AuthID, record.ExpiresAt, aliases, binding)
+		c.replaceAliasGroupsLocked(record.AuthID, record.ExpiresAt, aliases, binding, record.CrossAccount)
 		loaded++
 	}
 	c.writer = writer
@@ -110,6 +133,11 @@ func (c *SessionCache) snapshotState() ([]byte, error) {
 			if !ok {
 				continue
 			}
+			var affinityOnly []string
+			for alias := range group.binding.affinityOnlyAliases {
+				affinityOnly = append(affinityOnly, alias)
+			}
+			sort.Strings(affinityOnly)
 			records = append(records, sessionAffinityRecord{
 				AuthID:    group.authID,
 				ExpiresAt: group.expiresAt,
@@ -118,6 +146,13 @@ func (c *SessionCache) snapshotState() ([]byte, error) {
 				BindingSession:  group.binding.sessionID,
 				BindingProvider: group.binding.provider,
 				BindingSequence: group.binding.sequence,
+
+				BindingCallerScope:          group.binding.callerScope,
+				BindingAliasSessionIDs:      append([]string(nil), group.binding.aliasSessionIDs...),
+				BindingAffinityOnlyAliases:  affinityOnly,
+				BindingAliasKeySessionIDs:   cloneStringMap(group.binding.aliasKeySessionIDs),
+				BindingPrimaryKeySessionIDs: cloneStringMap(group.binding.primaryKeySessionIDs),
+				CrossAccount:                group.crossAccount,
 			})
 		}
 	}
