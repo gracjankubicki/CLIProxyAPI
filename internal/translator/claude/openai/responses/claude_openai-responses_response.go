@@ -1770,22 +1770,22 @@ func ConvertClaudeResponseToOpenAIResponsesNonStream(ctx context.Context, modelN
 	}
 
 	type nonStreamOutputItem struct {
-		outputIndex   int
-		itemType      string
-		id            string
-		callID        string
-		name          string
-		text          strings.Builder
-		signature     string
+		outputIndex      int
+		itemType         string
+		id               string
+		callID           string
+		name             string
+		text             strings.Builder
+		signature        string
 		content          string
 		encrypted        string
 		contentPresent   bool
 		encryptedPresent bool
-		annotations   []any
-		args          strings.Builder
-		inputSnapshot string
-		results       []byte
-		stopped       bool
+		annotations      []any
+		args             strings.Builder
+		inputSnapshot    string
+		results          []byte
+		stopped          bool
 	}
 
 	blockToItem := make(map[int]*nonStreamOutputItem)
