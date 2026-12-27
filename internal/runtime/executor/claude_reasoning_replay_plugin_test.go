@@ -544,3 +544,52 @@ func TestClaudeExecutorWithConfigKeepsReasoningReplayHost(t *testing.T) {
 		t.Fatal("WithConfig dropped the shared thread beta store")
 	}
 }
+
+// claudeReplayStreamDroppingHost handles every request and returns a body
+// without the stream key, as a plugin rewriting the request might.
+type claudeReplayStreamDroppingHost struct {
+	claudeReplayPluginTestHost
+}
+
+func (h *claudeReplayStreamDroppingHost) PrepareReasoningReplay(_ context.Context, req pluginapi.ReasoningReplayPrepareRequest) pluginapi.ReasoningReplayPrepareResponse {
+	h.prepare = req
+	body, _ := ojson.DeleteBytes(req.TranslatedRequest, "stream")
+	return pluginapi.ReasoningReplayPrepareResponse{Handled: true, Body: body}
+}
+
+// A native Claude request without a stream key keeps that shape upstream only
+// when no replay plugin is active; an active plugin must see and keep stream.
+func TestClaudeExecutorExecuteStreamReplayPluginSeesAndKeepsStreamWhenClientOmitsIt(t *testing.T) {
+	const upstreamSSE = "event: message_start\n" +
+		`data: {"type":"message_start","message":{"id":"msg-plugin-native","model":"claude-synthetic-plugin"}}` + "\n\n" +
+		"event: message_delta\n" +
+		`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}` + "\n\n" +
+		"event: message_stop\n" +
+		`data: {"type":"message_stop"}` + "\n\n"
+	var upstreamBody []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamBody, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(upstreamSSE))
+	}))
+	defer server.Close()
+
+	host := &claudeReplayStreamDroppingHost{}
+	req := cliproxyexecutor.Request{Model: "claude-synthetic-plugin", Payload: []byte(`{"model":"claude-synthetic-plugin","max_tokens":64,"messages":[{"role":"user","content":"hello"}]}`)}
+	opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: sdktranslator.FormatClaude}
+	result, errExecute := NewClaudeExecutor(&config.Config{}, host).ExecuteStream(context.Background(), claudeReplayTestAuth(server.URL), req, opts)
+	if errExecute != nil {
+		t.Fatalf("ExecuteStream() error = %v", errExecute)
+	}
+	for chunk := range result.Chunks {
+		if chunk.Err != nil {
+			t.Fatalf("stream chunk error = %v", chunk.Err)
+		}
+	}
+	if got := ojson.GetBytes(host.prepare.TranslatedRequest, "stream"); !got.Exists() || !got.Bool() {
+		t.Fatalf("plugin translated stream = %s, want true; body=%s", got.Raw, host.prepare.TranslatedRequest)
+	}
+	if got := ojson.GetBytes(upstreamBody, "stream"); !got.Exists() || !got.Bool() {
+		t.Fatalf("upstream stream = %s, want true; body=%s", got.Raw, upstreamBody)
+	}
+}

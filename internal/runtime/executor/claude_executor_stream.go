@@ -190,9 +190,13 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 	disableThinkingIfToolChoiceForcedDoc(doc)
 	reconcileClaudeCodeContextManagementDoc(doc, contextManagementState)
 	normalizeClaudeSamplingForUpstreamDoc(doc, confirmedClaudeCode)
-	// ExecuteStream owns the upstream transport. Set stream before and after replay
-	// preparation so the plugin sees the streaming mode and cannot change it.
-	helps.SetBoolIfDifferentDoc(doc, "stream", upstreamStream)
+	// ExecuteStream owns the upstream transport. With an active replay plugin, set
+	// stream before and after replay preparation so the plugin sees the streaming
+	// mode and cannot change it. Without one, keep the translated wire shape:
+	// native sdk-cli requests deliberately omit an absent stream key.
+	if e.reasoningReplayPluginsAvailable() {
+		helps.SetBoolIfDifferentDoc(doc, "stream", upstreamStream)
+	}
 	var replayAttempt *claudeReasoningReplayAttempt
 	doc, replayAttempt, err = e.prepareReasoningReplayPluginDoc(ctx, auth, req, opts, to.String(), doc, upstreamStream)
 	if err != nil {
@@ -201,7 +205,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 		}
 		return nil, err
 	}
-	helps.SetBoolIfDifferentDoc(doc, "stream", upstreamStream)
+	if replayAttempt != nil {
+		helps.SetBoolIfDifferentDoc(doc, "stream", upstreamStream)
+	}
 	replayStreamOwned := false
 	defer func() {
 		if replayAttempt != nil && !replayStreamOwned && err != nil {

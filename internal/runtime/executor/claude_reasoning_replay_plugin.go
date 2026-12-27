@@ -50,6 +50,17 @@ type reasoningReplayAvailability interface {
 	HasReasoningReplayPlugins() bool
 }
 
+// reasoningReplayPluginsAvailable reports whether replay preparation can run.
+func (e *ClaudeExecutor) reasoningReplayPluginsAvailable() bool {
+	if e == nil || e.reasoningReplay == nil {
+		return false
+	}
+	if availability, ok := e.reasoningReplay.(reasoningReplayAvailability); ok {
+		return availability.HasReasoningReplayPlugins()
+	}
+	return true
+}
+
 // prepareReasoningReplayPluginDoc runs replay preparation on the request Doc.
 // The body is materialized only when a replay plugin is active, so the default
 // path keeps the same Doc and the single-Doc edit pipeline.
