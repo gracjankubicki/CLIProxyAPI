@@ -1383,7 +1383,7 @@ type SessionAffinitySelector struct {
 	startedAtMu         sync.RWMutex
 	startedAt           time.Time
 	startedAtOverridden bool
-	sharedCache bool
+	sharedCache         bool
 }
 
 const (

@@ -7,6 +7,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/accountmodels"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/publication"
 )
 
 func (s *Service) discoveredAccountModels(a *coreauth.Auth) ([]*ModelInfo, bool) {
@@ -26,7 +27,7 @@ func (s *Service) accountModelAllowed(a *coreauth.Auth, id string) bool {
 	if value := strings.TrimSpace(a.Attributes["excluded_models"]); value != "" {
 		excluded = strings.Split(value, ",")
 	}
-	return len(applyExcludedModels([]*ModelInfo{{ID: id}}, excluded)) > 0
+	return len(publication.ApplyExcludedModels([]*ModelInfo{{ID: id}}, excluded)) > 0
 }
 
 func withDiscoveredImageModels(provider string, models []*ModelInfo) []*ModelInfo {
@@ -58,11 +59,11 @@ func (s *Service) publishAccountModels(a *coreauth.Auth, models []*registry.Mode
 	if value := strings.TrimSpace(a.Attributes["excluded_models"]); value != "" {
 		excluded = strings.Split(value, ",")
 	}
-	models = applyExcludedModels(models, excluded)
+	models = publication.ApplyExcludedModels(models, excluded)
 	models = applyOAuthModelAliasForAuth(cfg, a.Provider, a.AuthKind(), a.Attributes, models)
 	models = s.appendPluginModels(a.Provider, models, excluded)
 	models = applyOAuthSettingsForAuth(cfg, a.Provider, a.AuthKind(), models)
-	models = applyModelPrefixes(models, a.Prefix, cfg.ForceModelPrefix)
+	models = publication.ApplyModelPrefixes(models, a.Prefix, cfg.ForceModelPrefix)
 	accepted := fence.publishIfCurrent(s, a.ID, func() bool {
 		_, ok := registry.GetGlobalRegistry().ReplaceClientModels(a.ID, a.Provider, fence.registryEpoch, models)
 		return ok

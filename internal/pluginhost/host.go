@@ -161,8 +161,8 @@ type Host struct {
 	sessionBindingRestoreStates        map[string]*pluginSessionBindingRestoreState
 	sessionBindingRestoreSeq           atomic.Uint64
 	maxPendingUsageRecords             int
-	reasoningReplayMu sync.Mutex
-	reasoningReplayOwners map[string]capabilityRecord
+	reasoningReplayMu                  sync.Mutex
+	reasoningReplayOwners              map[string]capabilityRecord
 	snapshot                           atomic.Value
 	// loadCleanupDoneHook, set by tests, runs after a late load cleanup dropped its load token.
 	loadCleanupDoneHook func()
@@ -221,7 +221,7 @@ func New() *Host {
 		sessionBindingRestoreCtx:           restoreCtx,
 		sessionBindingRestoreCancel:        restoreCancel,
 		sessionBindingRestoreStates:        make(map[string]*pluginSessionBindingRestoreState),
-		reasoningReplayOwners: make(map[string]capabilityRecord),
+		reasoningReplayOwners:              make(map[string]capabilityRecord),
 	}
 	h.snapshot.Store(emptySnapshot())
 	return h

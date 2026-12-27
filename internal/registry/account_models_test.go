@@ -9,7 +9,7 @@ import (
 func TestAccountMetadataUsesCommonLimitsWithoutMutatingAccounts(t *testing.T) {
 	r := newTestModelRegistry()
 	a := &ModelInfo{ID: "discovered-common", AccountDiscovered: true, ContextLength: 500000, MaxCompletionTokens: 128000, Thinking: &ThinkingSupport{Levels: []string{"low", "high", "ultra"}}, CodexClientMetadata: []byte(`{"slug":"discovered-common","context_window":500000,"max_context_window":872000,"default_reasoning_level":"ultra","use_responses_lite":true}`)}
-	b := cloneModelInfo(a)
+	b := CloneModelInfo(a)
 	b.ContextLength = 272000
 	b.MaxCompletionTokens = 64000
 	b.Thinking.Levels = []string{"low", "high"}

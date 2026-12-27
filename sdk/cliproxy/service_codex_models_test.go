@@ -3,6 +3,7 @@ package cliproxy
 import (
 	"context"
 	"fmt"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/publication"
 	"testing"
 
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
@@ -120,7 +121,7 @@ func TestRegisterModelsForAuthCodexAPIKeyModels(t *testing.T) {
 		{
 			name:        "defaults without explicit models",
 			entry:       config.CodexKey{APIKey: "default-key"},
-			wantIDs:     codexModelIDSet(applyModelPrefixes(defaultModels, "", false)),
+			wantIDs:     codexModelIDSet(publication.ApplyModelPrefixes(defaultModels, "", false)),
 			wantPresent: []string{"gpt-image-1.5", "gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.6"},
 		},
 		{
@@ -140,7 +141,7 @@ func TestRegisterModelsForAuthCodexAPIKeyModels(t *testing.T) {
 				APIKey:         "excluded-key",
 				ExcludedModels: []string{excludedModelID},
 			},
-			wantIDs: codexModelIDSet(applyModelPrefixes(defaultModels[1:], "", false)),
+			wantIDs: codexModelIDSet(publication.ApplyModelPrefixes(defaultModels[1:], "", false)),
 		},
 	}
 
@@ -189,7 +190,7 @@ func TestRegisterModelsForAuthCodexAPIKeyModels(t *testing.T) {
 }
 
 func TestRegisterModelsForAuthCodexAPIKeyDefaultRequiresConfigMatch(t *testing.T) {
-	defaultIDs := codexModelIDSet(applyModelPrefixes(internalregistry.GetCodexProModels(), "", false))
+	defaultIDs := codexModelIDSet(publication.ApplyModelPrefixes(internalregistry.GetCodexProModels(), "", false))
 	tests := []struct {
 		name       string
 		config     config.Config
@@ -284,7 +285,7 @@ func TestRegisterModelsForAuthCodexAPIKeyDefaultRequiresConfigMatch(t *testing.T
 }
 
 func TestRegisterConfigAPIKeyAuthsCodexModelModes(t *testing.T) {
-	defaultIDs := codexModelIDSet(applyModelPrefixes(internalregistry.GetCodexProModels(), "", false))
+	defaultIDs := codexModelIDSet(publication.ApplyModelPrefixes(internalregistry.GetCodexProModels(), "", false))
 	tests := []struct {
 		name       string
 		models     []internalconfig.CodexModel

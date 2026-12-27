@@ -1,6 +1,10 @@
 package cliproxy
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/publication"
+)
 
 func TestApplyModelPrefixesKeepsPrefixRequiredModelsAccountSpecific(t *testing.T) {
 	models := []*ModelInfo{
@@ -8,7 +12,7 @@ func TestApplyModelPrefixesKeepsPrefixRequiredModelsAccountSpecific(t *testing.T
 		{ID: "account-specific-model", RequireModelPrefix: true},
 	}
 
-	out := applyModelPrefixes(models, "account-1", false)
+	out := publication.ApplyModelPrefixes(models, "account-1", false)
 	got := make(map[string]struct{}, len(out))
 	for _, model := range out {
 		if model != nil {
@@ -18,11 +22,11 @@ func TestApplyModelPrefixesKeepsPrefixRequiredModelsAccountSpecific(t *testing.T
 
 	for _, want := range []string{"shared-model", "account-1/shared-model", "account-1/account-specific-model"} {
 		if _, ok := got[want]; !ok {
-			t.Fatalf("applyModelPrefixes() IDs = %v, want %q", got, want)
+			t.Fatalf("publication.ApplyModelPrefixes() IDs = %v, want %q", got, want)
 		}
 	}
 	if _, ok := got["account-specific-model"]; ok {
-		t.Fatalf("applyModelPrefixes() exposed prefix-required model without an account prefix: %v", got)
+		t.Fatalf("publication.ApplyModelPrefixes() exposed prefix-required model without an account prefix: %v", got)
 	}
 }
 
@@ -32,8 +36,8 @@ func TestApplyModelPrefixesHidesPrefixRequiredModelsWithoutAccountPrefix(t *test
 		{ID: "account-specific-model", RequireModelPrefix: true},
 	}
 
-	out := applyModelPrefixes(models, "", false)
+	out := publication.ApplyModelPrefixes(models, "", false)
 	if len(out) != 1 || out[0] == nil || out[0].ID != "shared-model" {
-		t.Fatalf("applyModelPrefixes() without account prefix = %#v, want only shared-model", out)
+		t.Fatalf("publication.ApplyModelPrefixes() without account prefix = %#v, want only shared-model", out)
 	}
 }

@@ -264,7 +264,7 @@ func WithCodexBuiltins(models []*ModelInfo) []*ModelInfo {
 		if model == nil || !strings.EqualFold(strings.TrimSpace(model.ID), codexBuiltinAstraModelID) {
 			continue
 		}
-		astra = cloneModelInfo(model)
+		astra = CloneModelInfo(model)
 		if astra.Thinking == nil {
 			astra.Thinking = &ThinkingSupport{}
 		}
