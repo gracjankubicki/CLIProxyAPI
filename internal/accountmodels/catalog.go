@@ -14,7 +14,8 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 )
 
-const ClientVersion = "0.169.0"
+// ClientVersion selects which catalog features OpenAI returns; keep it at the installed Codex release.
+const ClientVersion = "0.180.0"
 const CodexURL = "https://chatgpt.com/backend-api/codex/models?client_version=" + ClientVersion
 const ClaudeURL = "https://api.anthropic.com/v1/models?limit=1000"
 
