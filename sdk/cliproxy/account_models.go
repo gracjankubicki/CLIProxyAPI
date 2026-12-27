@@ -41,7 +41,7 @@ func withDiscoveredImageModels(provider string, models []*ModelInfo) []*ModelInf
 		seen[model.ID] = true
 	}
 	for _, model := range registry.GetCodexProModels() {
-		if model.Type == registry.OpenAIImageModelType && !seen[model.ID] {
+		if strings.HasPrefix(model.ID, "gpt-image-") && !seen[model.ID] {
 			models = append(models, model)
 		}
 	}
